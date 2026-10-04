@@ -11,6 +11,12 @@ void setup()
 
     Serial.println("=== BUTTON + WATER TEST ===");
 
+    if (!mpu_init()) {
+        Serial.println("MPU INIT FAILED");
+        while (true) {}
+    }
+    buffer_init();
+
     if (!water_init()) {
         Serial.println("WATER INIT FAILED");
         while (true) {}
