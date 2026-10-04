@@ -41,5 +41,30 @@ void loop()
         button_is_pressed() ? "PRESSED" : "RELEASED"
     );
 
+    MovementInfo m = filter_update();
+
+    // Название паттерна строкой
+    const char* pattern_name;
+    switch (m.pattern) {
+        case PATTERN_IDLE:          pattern_name = "IDLE";          break;
+        case PATTERN_FREEFALL:      pattern_name = "FREEFALL";      break;
+        case PATTERN_SWIMMING:      pattern_name = "SWIMMING";      break;
+        case PATTERN_DROWNING:      pattern_name = "DROWNING";      break;
+        case PATTERN_WASHING_HANDS: pattern_name = "WASHING_HANDS"; break;
+        default:                    pattern_name = "UNKNOWN";       break;
+    }
+
+    Serial.printf(
+        "n=%d  pat=%-14s  a=%.2f±%.2f  g=%.0f±%.0f  per=%.2f  tilt=%.0f\n",
+        m.samples,
+        pattern_name,
+        m.mean_accel, m.std_accel,
+        m.mean_gyro,  m.std_gyro,
+        m.periodicity,
+        m.tilt
+    );
+
     delay(200);
+
+
 }
