@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "indicators/led.h"
 
 #define PIN_BUTTON 6
 
@@ -8,6 +9,7 @@ void setup()
     delay(1000);
 
     pinMode(PIN_BUTTON, INPUT_PULLUP);
+    led_init();
 
     Serial.println("BUTTON TEST");
 }
