@@ -1,6 +1,6 @@
 #pragma once
-
 #include <Arduino.h>
 
 bool button_init();
-bool button_is_pressed();
+void button_update();
+bool button_alarm();

@@ -1,7 +1,7 @@
 #include "water.h"
 #include "../config.h"
 
-#define WATER_ENTER_THRESHOLD 3300
+#define WATER_ENTER_THRESHOLD 2500
 #define WATER_EXIT_THRESHOLD 3700
 
 bool water_state = false;
