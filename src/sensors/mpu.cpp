@@ -111,38 +111,3 @@ bool mpu_init() {
 
     return true;
 }
-
-// void loop() {  // тут пока костыль чтобы он забил если MPU отпал и пытался снова, потому что я не паял еще
-//     MPUData d = readMPU();
-
-//     if (!d.succes) {
-//         while (1) {
-//             delay(100);
-//             Serial.println("датчик отпал");
-//         }
-//     }
-
-//     unsigned long now = micros();
-//     float dt = (now - lastTime) / 1000000.0; // в секундах
-//     lastTime = now;
-
-//     if (fabs(d.gx) < 1.0) d.gx = 0;
-//     if (fabs(d.gy) < 1.0) d.gy = 0;
-//     if (fabs(d.gz) < 1.0) d.gz = 0;
-
-//     // угол из акселерометра
-//     float accelRoll = atan2(d.ay, d.az) * 180.0 / PI;
-//     float accelPitch = atan2(-d.ax, sqrt(d.ay*d.ay + d.az*d.az)) * 180.0 / PI;
-
-//     // комплементарный фильтр
-//     const float ALPHA = 0.92;
-//     angleRoll = ALPHA * (angleRoll + d.gx * dt) + (1 - ALPHA) * accelRoll;
-//     anglePitch = ALPHA * (anglePitch + d.gy * dt) + (1 - ALPHA) * accelPitch;
-
-//     // вывод
-//     Serial.print("Roll: "); Serial.print(angleRoll);
-//     Serial.print(" | Pitch: "); Serial.print(anglePitch);
-//     Serial.println();
-    
-//     delay(10);
-// }

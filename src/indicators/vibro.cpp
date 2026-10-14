@@ -2,9 +2,6 @@
 #include <Arduino.h>
 #include "config.h"
 
-static bool vibro_on = false;
-static uint32_t last_toggle = 0;
-
 void vibro_init() {
     pinMode(PIN_VIBRO, OUTPUT);
     digitalWrite(PIN_VIBRO, LOW);

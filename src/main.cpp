@@ -10,6 +10,7 @@
 #include "indicators/led.h"
 #include "indicators/vibro.h"
 #include "logic/logic.h"
+#include "radio/lora.h"
 
 static MovementInfo movement = {};
 static uint32_t last_log_ms = 0;
@@ -25,6 +26,8 @@ void setup() {
         Serial.println("MPU OK");
     }
     buffer_init();
+
+    if (!lora_init()) Serial.println("LORA FAILED");
 
     water_init();
     Serial.println("WATER OK");
@@ -57,6 +60,8 @@ void loop() {
         button_alarm()
     );
 
+    lora_update(state);
+
     // Индикация
     led_update(state);
     vibro_update(state);
@@ -81,6 +86,10 @@ void loop() {
                 movement.std_accel,
                 movement.mean_gyro);
         }
+        Serial.printf("peers: %d/%d  any_alarm:%d\n",
+              lora_status().peers_online,
+              lora_status().peers_total,
+              lora_status().any_alarm);
     }
 
     delay(10);
