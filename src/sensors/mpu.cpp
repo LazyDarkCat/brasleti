@@ -1,113 +1,50 @@
 #include "mpu.h"
 #include "config.h"
 #include <Wire.h>
+#include <Adafruit_BNO055.h>
 
-#define MPU_ADDR 0x68
-#define PWR_MGMT_1 0x6B
-#define ACCEL_XOUT_H 0x3B
+// Датчик на шине Wire1 (41, 42)
+Adafruit_BNO055 bno = Adafruit_BNO055(55, 0x28, &Wire1);
 
-float biasGx;
-float biasGy;
-float biasGz;
+bool mpu_init() {
+    Wire1.begin(I2C_SDA, I2C_SCL);
+    Wire1.setClock(100000); // 100 кГц для стабильности
+    delay(100); 
 
-static bool mpu_reconnect() {
-    delay(75); // ждем немного чтобы еще раз проверить связь
-
-    Wire1.beginTransmission(MPU_ADDR);
-    Wire1.write(ACCEL_XOUT_H);
-    Wire1.endTransmission(false);
-
-    return Wire1.requestFrom(MPU_ADDR, 14) == 14;
+    if (!bno.begin()) {
+        Serial.println("ОШИБКА: BNO055 не найден!");
+        return false;
+    }
+    
+    delay(1000); 
+    bno.setExtCrystalUse(true); 
+    Serial.println("BNO055 УСПЕШНО ЗАПУЩЕН!");
+    return true;
 }
 
 MPUData mpu_read() {
     MPUData data = {};
-    data.success = false;
     
-    Wire1.beginTransmission(MPU_ADDR);
-    Wire1.write(ACCEL_XOUT_H);
-    Wire1.endTransmission(false);
+    imu::Vector<3> accel = bno.getVector(Adafruit_BNO055::VECTOR_LINEARACCEL);
+    imu::Vector<3> gyro = bno.getVector(Adafruit_BNO055::VECTOR_GYROSCOPE);
 
-    int received = Wire1.requestFrom(MPU_ADDR, 14);
-    if (received != 14) {  // mpu не ответила
-        if (!mpu_reconnect()) return data;
-
-        Wire1.beginTransmission(MPU_ADDR);  // если прошло сюда связь восстановилась
-        Wire1.write(ACCEL_XOUT_H);
-        Wire1.endTransmission(false);
-        received = Wire1.requestFrom(MPU_ADDR, 14);
-        if (received != 14) return data;
+    // Защита от зависания шины
+    if (isnan(accel.x()) || isnan(gyro.x())) {
+        data.success = false;
+        return data;
     }
-    
-    int16_t rawAx = Wire1.read() << 8;
-    rawAx |= Wire1.read();
-    int16_t rawAy = Wire1.read() << 8;
-    rawAy |= Wire1.read();
-    int16_t rawAz = Wire1.read() << 8;
-    rawAz |= Wire1.read();
-    int16_t rawTemp = Wire1.read() << 8;
-    rawTemp |= Wire1.read();
-    int16_t rawGx = Wire1.read() << 8;
-    rawGx |= Wire1.read();
-    int16_t rawGy = Wire1.read() << 8;
-    rawGy |= Wire1.read();
-    int16_t rawGz = Wire1.read() << 8;
-    rawGz |= Wire1.read();
-    
-    data.ax = rawAx / 16384.0;
-    data.ay = rawAy / 16384.0;
-    data.az = rawAz / 16384.0;
-    data.gx = rawGx / 131.0 - biasGx;
-    data.gy = rawGy / 131.0 - biasGy;
-    data.gz = rawGz / 131.0 - biasGz;
-    data.temp = rawTemp / 340.0 + 36.53; // формула из даташита
+
+    // Ускорение: м/с^2 -> g
+    data.ax = accel.x() / 9.80665;
+    data.ay = accel.y() / 9.80665;
+    data.az = accel.z() / 9.80665;
+
+    // Гироскоп: рад/с -> градусы/с
+    data.gx = gyro.x() * 180.0 / PI;
+    data.gy = gyro.y() * 180.0 / PI;
+    data.gz = gyro.z() * 180.0 / PI;
+    data.temp = 25.0; // Заглушка
+
     data.success = true;
-    
     return data;
-}
-
-bool mpu_init() { 
-    Wire1.begin(I2C_SDA, I2C_SCL);
-    Wire1.setClock(100000);
-    Wire1.setTimeOut(50);
-
-    Wire1.beginTransmission(MPU_ADDR);
-    Wire1.write(PWR_MGMT_1);
-    Wire1.write(0x00);
-    Wire1.endTransmission();
-    delay(100);
-
-    // быстрая проверка отвечает ли MPU вообще
-    Wire1.beginTransmission(MPU_ADDR);
-    Wire1.write(ACCEL_XOUT_H);
-    Wire1.endTransmission(false);
-    if (Wire1.requestFrom(MPU_ADDR, 14) != 14) {
-        Serial.println("MPU: not found");
-        return false;
-    }
-
-    // калибровка мпу
-    const int samples = 500;
-    float sumGx = 0, sumGy = 0, sumGz = 0;
-    biasGx = 0; biasGy = 0; biasGz = 0;
-    int good = 0;
-
-    for (int i = 0; i < samples; i++) {
-        MPUData d = mpu_read();
-        if (d.success) {
-            sumGx += d.gx; sumGy += d.gy; sumGz += d.gz;
-            good++;
-        }
-        delay(1);
-    }
-
-    if (good < 100) {
-        return false;
-    }
-
-    biasGx = sumGx / good;
-    biasGy = sumGy / good;
-    biasGz = sumGz / good;
-
-    return true;
 }

@@ -46,11 +46,14 @@ void loop() {
     const uint32_t now = millis();
 
     // filter_update() сам читает MPU и наполняет буфер.
-    // Вызываем каждый цикл (~100 Гц), результат — свежий MovementInfo.
     movement = filter_update();
 
+    WaterData water;
+    water.state = WATER_DRY;  // Всегда сухо, заглушка пока нет резистора
+    water.raw = 4095;
+
     // Датчики
-    WaterData water = water_read();
+    //WaterData water = water_read();
     button_update();
 
     // Решение о состоянии
@@ -76,21 +79,17 @@ void loop() {
             water.raw,
             button_alarm());
 
-        if (movement.samples < 50) {
-            Serial.printf("MPU:WAIT n=%d\n", movement.samples);
-        } else {
-            Serial.printf("PAT:%d n=%d a=%.2f std=%.2f g=%.0f\n",
-                (int)movement.pattern,
-                movement.samples,
-                movement.mean_accel,
-                movement.std_accel,
-                movement.mean_gyro);
-        }
+        // Упрощенный лог
+        Serial.printf("PAT:%d n=%d\n", 
+            (int)movement.pattern, 
+            movement.samples);
+
         Serial.printf("peers: %d/%d  any_alarm:%d\n",
-              lora_status().peers_online,
-              lora_status().peers_total,
-              lora_status().any_alarm);
+            lora_status().peers_online,
+            lora_status().peers_total,
+            lora_status().any_alarm);
     }
+        
 
     delay(10);
 }
