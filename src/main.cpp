@@ -6,6 +6,7 @@
 #include "sensors/mpu_buffer.h"
 #include "sensors/mpu_filter.h"
 #include "sensors/water.h"
+#include "sensors/pulse.h"
 #include "ui/button.h"
 #include "indicators/led.h"
 #include "indicators/vibro.h"
@@ -14,6 +15,8 @@
 
 static MovementInfo movement = {};
 static uint32_t last_log_ms = 0;
+static bool pulse_ready = false;
+static bool previous_contact = false;
 
 void setup() {
     Serial.begin(115200);
@@ -39,7 +42,11 @@ void setup() {
     vibro_init();
     Serial.println("LED + VIBRO OK");
 
+    pulse_ready = pulse_init();
+    Serial.println(pulse_ready ? "PULSE OK" : "PULSE INIT FAILED");
+
     Serial.println("=== READY ===");
+    Serial.println("Send m in Serial Monitor to mark the moment you touch/remove your finger.");
 }
 
 void loop() {
@@ -47,13 +54,26 @@ void loop() {
 
     // filter_update() сам читает MPU и наполняет буфер.
     movement = filter_update();
+    const PulseData pulse = pulse_ready ? pulse_read() : PulseData{};
+    // Manual marker also works when the sensor cannot detect contact yet.
+    if (Serial.available()) {
+        const int command = Serial.read();
+        if (command == 'm' || command == 'M') {
+            Serial.printf("\n>>> [%lu ms] MANUAL MARK <<<\n",
+                static_cast<unsigned long>(millis()));
+        }
+    }
+    if (pulse.finger != previous_contact) {
+        previous_contact = pulse.finger;
+        Serial.printf("\n>>> [%lu ms] %s <<<\n",
+            static_cast<unsigned long>(millis()),
+            pulse.finger ? "CONTACT DETECTED" : "CONTACT OR DATA LOST");
+    }
 
-    WaterData water;
-    water.state = WATER_DRY;  // Всегда сухо, заглушка пока нет резистора
-    water.raw = 4095;
+    const WaterData water = water_read();
 
     // Датчики
-    //WaterData water = water_read();
+
     button_update();
 
     // Решение о состоянии
@@ -69,8 +89,8 @@ void loop() {
     led_update(state);
     vibro_update(state);
 
-    // Лог раз в 200 мс
-    if (now - last_log_ms >= 200) {
+    // Лог раз в 2 секунды
+    if (now - last_log_ms >= 2000) {
         last_log_ms = now;
 
         Serial.printf("STATE:%-11s  WATER:%s(%d)  BTN:%d  ",
@@ -88,6 +108,13 @@ void loop() {
             lora_status().peers_online,
             lora_status().peers_total,
             lora_status().any_alarm);
+
+        const char *pulse_status = !pulse_ready ? "INIT_FAILED" :
+            !pulse.finger ? "NO_CONTACT_OR_DATA" :
+            pulse.bpm == 0 ? "ACQUIRING" : "ESTIMATE";
+        Serial.printf("[%lu ms] PULSE:%s CONTACT:%d BPM:%d IR:%ld RED:%ld\n",
+            static_cast<unsigned long>(now), pulse_status, pulse.finger, pulse.bpm,
+            static_cast<long>(pulse.ir), static_cast<long>(pulse.red));
     }
         
 
