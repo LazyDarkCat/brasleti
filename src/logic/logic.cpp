@@ -1,14 +1,30 @@
 #include "logic.h"
 #include <Arduino.h>
 
-State compute_state(bool wet, const MovementInfo& m, bool manual_alarm) {
+State compute_state(const WaterData& water, const MovementInfo& m, const PulseData& pulse, bool manual_alarm) {
     // 1. Ручной SOS — приоритет над всем
     if (manual_alarm) return State::MANUAL_ALARM;
 
-    // 2. Не в воде — DRY, что бы MPU ни показывал
-    if (!wet) return State::DRY;
+    // 2. Определяем, находимся ли мы в реальной опасности.
+    // Опасность = это соленая вода И браслет надет на руку.
+    bool in_danger = water.is_salt && pulse.is_worn;
 
-    // 3. В воде: DROWNING должен держаться 3 секунды
+    // 3. Если мы не в опасности (сухо, пресная вода, или браслет снят) — мы SAFE.
+    if (!in_danger) {
+        // Важно: сбрасываем таймеры, чтобы если браслет снимут во время тревоги, она отменилась
+        static uint32_t drowning_since = 0;
+        static uint32_t calm_since = 0;
+        static bool confirmed_danger = false;
+        
+        drowning_since = 0;
+        calm_since = 0;
+        confirmed_danger = false;
+        
+        return State::DRY; // Можно вернуть DRY, так как опасности нет
+    }
+
+    // 4. В воде: DROWNING должен держаться 3 секунды
+    // (переменные static, чтобы сохранять состояние между вызовами функции)
     static uint32_t drowning_since = 0;
     static uint32_t calm_since = 0;
     static bool confirmed_danger = false;

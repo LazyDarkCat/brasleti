@@ -14,109 +14,82 @@
 #include "radio/lora.h"
 
 static MovementInfo movement = {};
+static PulseData pulse = {};
 static uint32_t last_log_ms = 0;
-static bool pulse_ready = false;
-static bool previous_contact = false;
+
+// Таймеры для разгрузки I2C
+static uint32_t last_mpu_ms = 0;
+static uint32_t last_pulse_ms = 0;
 
 void setup() {
     Serial.begin(115200);
     delay(1000);
     Serial.println("\n=== BRACELET START ===");
 
-    if (!mpu_init()) {
-        Serial.println("MPU INIT FAILED (продолжаем без него)");
-    } else {
-        Serial.println("MPU OK");
-    }
-    buffer_init();
-
+    if (!mpu_init()) Serial.println("MPU INIT FAILED");
     if (!lora_init()) Serial.println("LORA FAILED");
-
+    if (!pulse_init()) Serial.println("PULSE INIT FAILED");
+    
+    buffer_init();
     water_init();
-    Serial.println("WATER OK");
-
     button_init();
-    Serial.println("BUTTON OK");
-
     led_init();
     vibro_init();
-    Serial.println("LED + VIBRO OK");
-
-    pulse_ready = pulse_init();
-    Serial.println(pulse_ready ? "PULSE OK" : "PULSE INIT FAILED");
 
     Serial.println("=== READY ===");
-    Serial.println("Send m in Serial Monitor to mark the moment you touch/remove your finger.");
 }
 
 void loop() {
     const uint32_t now = millis();
 
-    // filter_update() сам читает MPU и наполняет буфер.
-    movement = filter_update();
-    const PulseData pulse = pulse_ready ? pulse_read() : PulseData{};
-    // Manual marker also works when the sensor cannot detect contact yet.
-    if (Serial.available()) {
-        const int command = Serial.read();
-        if (command == 'm' || command == 'M') {
-            Serial.printf("\n>>> [%lu ms] MANUAL MARK <<<\n",
-                static_cast<unsigned long>(millis()));
-        }
-    }
-    if (pulse.finger != previous_contact) {
-        previous_contact = pulse.finger;
-        Serial.printf("\n>>> [%lu ms] %s <<<\n",
-            static_cast<unsigned long>(millis()),
-            pulse.finger ? "CONTACT DETECTED" : "CONTACT OR DATA LOST");
-    }
-
-    const WaterData water = water_read();
-
-    // Датчики
-
+    // 1. КНОПКА
     button_update();
 
-    // Решение о состоянии
-    State state = compute_state(
-        water.state == WATER_CONTACT,
-        movement,
-        button_alarm()
-    );
+    // 2. MPU (раз в 50 мс)
+    static uint32_t last_mpu_ms = 0;
+    if (now - last_mpu_ms >= 100) {
+        last_mpu_ms = now;
+        movement = filter_update();
+    }
 
+    // 3. ПУЛЬС (раз в 500 мс)
+    static uint32_t last_pulse_ms = 0;
+    if (now - last_pulse_ms >= 500) {
+        last_pulse_ms = now;
+        pulse = pulse_read(); // <-- Читаем структуру
+    }
+
+    // 4. ВОДА
+    WaterData water = water_read();
+
+    // water.is_salt = true;   // Говорим, что мы в море
+    // pulse.is_worn = true;   // Говорим, что браслет надет
+
+    // 5. ЛОГИКА
+    State state = compute_state(water, movement, pulse, button_alarm());
+
+    // 6. ДЕЙСТВИЯ
     lora_update(state);
-
-    // Индикация
     led_update(state);
     vibro_update(state);
 
-    // Лог раз в 2 секунды
+    // 7. ЛОГИ
     if (now - last_log_ms >= 2000) {
         last_log_ms = now;
 
-        Serial.printf("STATE:%-11s  WATER:%s(%d)  BTN:%d  ",
-            state_name(state),
-            water.state == WATER_CONTACT ? "WET" : "DRY",
-            water.raw,
-            button_alarm());
-
-        // Упрощенный лог
-        Serial.printf("PAT:%d n=%d\n", 
-            (int)movement.pattern, 
-            movement.samples);
-
-        Serial.printf("peers: %d/%d  any_alarm:%d\n",
-            lora_status().peers_online,
-            lora_status().peers_total,
-            lora_status().any_alarm);
-
-        const char *pulse_status = !pulse_ready ? "INIT_FAILED" :
-            !pulse.finger ? "NO_CONTACT_OR_DATA" :
-            pulse.bpm == 0 ? "ACQUIRING" : "ESTIMATE";
-        Serial.printf("[%lu ms] PULSE:%s CONTACT:%d BPM:%d IR:%ld RED:%ld\n",
-            static_cast<unsigned long>(now), pulse_status, pulse.finger, pulse.bpm,
-            static_cast<long>(pulse.ir), static_cast<long>(pulse.red));
-    }
+        const char* water_str = !water.state ? "DRY" : (water.is_salt ? "SALT" : "FRESH");
         
+        Serial.println("--------------------------------------------------");
+        Serial.printf("STATE : %-11s | WATER: %-5s (%d) | WORN: %d\n", 
+                      state_name(state), water_str, water.raw, pulse.is_worn);
+                      
+        // Выводим bpm (который всегда 0)
+        Serial.printf("SENSORS: PAT:%d n=%d | BTN:%d | BPM:%d\n", 
+                      (int)movement.pattern, movement.samples, button_alarm(), pulse.bpm);
+                      
+        Serial.printf("RADIO : Peers %d/%d | Any Alarm: %d\n", 
+                      lora_status().peers_online, lora_status().peers_total, lora_status().any_alarm);
+    }
 
-    delay(10);
+    vTaskDelay(10);
 }

@@ -2,10 +2,8 @@
 #include <stdint.h>
 
 struct PulseData {
-    int32_t ir;        // Сырое значение ИК-света
-    int32_t red;       // Сырое значение красного света
-    int     bpm;       // Пульс (ударов в минуту)
-    bool    finger;    // Приложен ли палец (датчик видит кожу)
+    bool is_worn;  // true = браслет на руке
+    int  bpm;      // Заглушка: пока всегда 0, потом напишем алгоритм
 };
 
 bool pulse_init();

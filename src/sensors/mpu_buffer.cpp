@@ -5,7 +5,7 @@ static MPUData data_array[BUFFER_CAPACITY];
 static int count = 0;
 static unsigned long last_ms = 0;
 
-#define STALE_THRESHOLD_MS 50
+#define STALE_THRESHOLD_MS 500
 
 void buffer_init() {
     count = 0;

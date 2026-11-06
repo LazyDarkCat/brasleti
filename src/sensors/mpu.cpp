@@ -8,15 +8,18 @@ Adafruit_BNO055 bno = Adafruit_BNO055(55, 0x28, &Wire1);
 
 bool mpu_init() {
     Wire1.begin(I2C_SDA, I2C_SCL);
-    Wire1.setClock(100000); // 100 кГц для стабильности
-    delay(100); 
+    Wire1.setClock(100000); 
+    
+    // ДАЕМ ЧИПУ BNO055 ВРЕМЯ НА ЗАГРУЗКУ (убирает спам ошибок)
+    delay(800); 
 
+    Serial.println("Проверка BNO055...");
     if (!bno.begin()) {
         Serial.println("ОШИБКА: BNO055 не найден!");
         return false;
     }
     
-    delay(1000); 
+    delay(50); 
     bno.setExtCrystalUse(true); 
     Serial.println("BNO055 УСПЕШНО ЗАПУЩЕН!");
     return true;
