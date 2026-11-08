@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include "mpu.h"
 
-#define BUFFER_CAPACITY 300
+#define BUFFER_CAPACITY 60
 
 void buffer_init();
 void buffer_update();

@@ -12,5 +12,5 @@ enum class State {
 };
 
 // Принимает все данные с датчиков и выносит вердикт
-State compute_state(const WaterData& water, const MovementInfo& m, const PulseData& pulse, bool manual_alarm);
+State compute_state(const WaterData& water, const MovementInfo& m, const PulseData& pulse, bool manual_alarm, bool force_cancel);
 const char* state_name(State s);

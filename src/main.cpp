@@ -45,47 +45,80 @@ void loop() {
     // 1. КНОПКА
     button_update();
 
-    // 2. MPU (раз в 50 мс)
+    // 2. ЛОГИКА (вычисляем состояние на основе предыдущих данных)
+    // ВАЖНО: compute_state вызывается здесь, чтобы мы знали текущее состояние
+    WaterData water = water_read();
+    
+    // ТЕСТОВАЯ ОБМАНКА (не забудь убрать для реального теста)
+    water.is_salt = true;   
+    pulse.is_worn = true;   
+
+    State state = compute_state(
+        water, 
+        movement, 
+        pulse, 
+        button_alarm(),
+        button_hold_cancel() 
+    );
+
+    // Если тревога была, а теперь стала безопасной — очищаем буфер!
+    static State prev_state = State::DRY;
+    if ((prev_state == State::WET_DANGER || prev_state == State::MANUAL_ALARM) && 
+        (state == State::DRY || state == State::WET_SAFE)) {
+        buffer_init(); // Стираем данные, накопленные во время вибрации мотора
+        movement = {}; // Сбрасываем паттерн в IDLE
+    }
+    prev_state = state;
+
+    // 3. MPU (Читаем ТОЛЬКО если тревога НЕ активна)
+    bool is_alarm_active = (state == State::WET_DANGER || state == State::MANUAL_ALARM);
+    
     static uint32_t last_mpu_ms = 0;
-    if (now - last_mpu_ms >= 100) {
+    if (!is_alarm_active && (now - last_mpu_ms >= 50)) {
         last_mpu_ms = now;
         movement = filter_update();
     }
 
-    // 3. ПУЛЬС (раз в 500 мс)
+    // 4. ПУЛЬС (раз в 500 мс)
     static uint32_t last_pulse_ms = 0;
     if (now - last_pulse_ms >= 500) {
         last_pulse_ms = now;
-        pulse = pulse_read(); // <-- Читаем структуру
+        pulse = pulse_read();
     }
 
-    // 4. ВОДА
-    WaterData water = water_read();
-
-    // water.is_salt = true;   // Говорим, что мы в море
-    // pulse.is_worn = true;   // Говорим, что браслет надет
-
-    // 5. ЛОГИКА
-    State state = compute_state(water, movement, pulse, button_alarm());
-
-    // 6. ДЕЙСТВИЯ
+    // 5. ДЕЙСТВИЯ
     lora_update(state);
     led_update(state);
     vibro_update(state);
 
-    // 7. ЛОГИ
+    // 6. ЛОГИ
     if (now - last_log_ms >= 2000) {
         last_log_ms = now;
 
         const char* water_str = !water.state ? "DRY" : (water.is_salt ? "SALT" : "FRESH");
         
+        const char* pat_str = "UNKNOWN";
+        if (is_alarm_active) {
+            pat_str = "SKIP(ALARM)"; // Показываем, что мы забили на чтение
+        } else {
+            switch(movement.pattern) {
+                case PATTERN_IDLE:          pat_str = "IDLE"; break;
+                case PATTERN_SWIMMING:      pat_str = "SWIM"; break;
+                case PATTERN_DROWNING:      pat_str = "DROWN"; break;
+            }
+        }
+        
         Serial.println("--------------------------------------------------");
         Serial.printf("STATE : %-11s | WATER: %-5s (%d) | WORN: %d\n", 
                       state_name(state), water_str, water.raw, pulse.is_worn);
                       
-        // Выводим bpm (который всегда 0)
-        Serial.printf("SENSORS: PAT:%d n=%d | BTN:%d | BPM:%d\n", 
-                      (int)movement.pattern, movement.samples, button_alarm(), pulse.bpm);
+        // В блоке вывода логов, замени старую строчку SENSORS на эту:
+        Serial.printf("SENSORS: PAT:%s n=%d | BTN:%d\n", 
+                      pat_str, movement.samples, button_alarm());
+        
+        // Вот эти цифры нам нужны для калибровки:
+        Serial.printf("METRICS: std_a=%.2f | mean_g=%.0f\n", 
+                      movement.std_accel, movement.mean_gyro);
                       
         Serial.printf("RADIO : Peers %d/%d | Any Alarm: %d\n", 
                       lora_status().peers_online, lora_status().peers_total, lora_status().any_alarm);

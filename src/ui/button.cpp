@@ -64,10 +64,6 @@ void button_update() {
     if (raw_pressed && manual_alarm && millis() - pressed_at >= HOLD_TO_CANCEL_MS) {
         manual_alarm = false;
         clicks = 0;
-        // Сбрасываем raw_pressed, чтобы то же самое нажатие
-        // не сработало снова как "новый клик" после отмены
-        raw_pressed = false;
-        last_read = false;
     }
 
     // ---------- 4. Сброс счётчика кликов по времени ----------
@@ -78,4 +74,9 @@ void button_update() {
 
 bool button_alarm() {
     return manual_alarm;
+}
+
+bool button_hold_cancel() {
+    // Возвращает true, если кнопка зажата 5 секунд и более
+    return raw_pressed && (millis() - pressed_at >= HOLD_TO_CANCEL_MS);
 }

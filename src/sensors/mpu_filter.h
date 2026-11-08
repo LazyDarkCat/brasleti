@@ -2,16 +2,17 @@
 #include "mpu_buffer.h"
 
 enum MovementPattern {
-    PATTERN_IDLE,           // покой / ходьба
-    PATTERN_SWIMMING,       // спокойное плавание (периодичное)
-    PATTERN_DROWNING,       // барахтанье (хаотичное)
-    PATTERN_WASHING_HANDS   // мытьё рук
+    PATTERN_IDLE,           
+    PATTERN_SWIMMING,       
+    PATTERN_DROWNING        
 };
 
 struct MovementInfo {
     MovementPattern pattern;
-    int samples;            // оставим для логов в main.cpp
+    int   samples;
+    float mean_accel;    
+    float std_accel;     
+    float mean_gyro;     
 };
 
-// Обновляет буфер и возвращает паттерн
 MovementInfo filter_update();
