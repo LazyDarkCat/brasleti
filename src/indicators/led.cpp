@@ -7,25 +7,20 @@ void led_init() {
     digitalWrite(PIN_LED, LOW);
 }
 
-void led_update(State state) {
-    bool on;
-
-    switch (state) {
-        case State::DRY:
-            on = false;                        // сухо — выкл
-            break;
-        case State::WET_SAFE:
-            on = true;                         // в воде спокойно — горит
-            break;
-
-        case State::WET_DANGER:
-        case State::MANUAL_ALARM:
-            on = (millis() / 150) % 2 == 0;         // опасно или кнопка — мигает
-            break;
-            
-        default:
-            on = false;
+void led_update(State state, const LinkStatus& link, uint32_t muted_id) {
+    // 1. Своя тревога
+    if (state == State::WET_DANGER || state == State::MANUAL_ALARM) {
+        digitalWrite(PIN_LED, (millis() / 150) % 2 == 0 ? HIGH : LOW); 
+        return;
+    }
+    
+    // 2. Чужая тревога (с проверкой на мьют)
+    bool peer_alarm = link.any_alarm && (link.alarm_from != muted_id);
+    if (peer_alarm) {
+        digitalWrite(PIN_LED, (millis() / 500) % 2 == 0 ? HIGH : LOW); 
+        return;
     }
 
-    digitalWrite(PIN_LED, on ? HIGH : LOW);
+    // 3. Обычный режим
+    digitalWrite(PIN_LED, state == State::WET_SAFE ? HIGH : LOW);
 }

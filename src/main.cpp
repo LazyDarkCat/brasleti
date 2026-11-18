@@ -43,7 +43,29 @@ void loop() {
     const uint32_t now = millis();
 
     // 1. КНОПКА
+    static uint32_t muted_alarm_id = 0; // ID того, кого мы замьютили
     button_update();
+
+    // Обработка зажатия кнопки на 5 секунд
+    if (button_consume_hold()) {
+        // Если у нас своя ручная тревога — сбрасываем её
+        if (button_alarm()) {
+            button_clear_alarm();
+        }
+        // Если у соседа тревога, мы ее мьютим (или размьютим, если уже был мьют)
+        else if (lora_status().any_alarm) {
+            if (muted_alarm_id == lora_status().alarm_from) {
+                muted_alarm_id = 0; // Размьютить
+            } else {
+                muted_alarm_id = lora_status().alarm_from; // Замьютить
+            }
+        }
+    }
+
+    // Если тревоги больше нет ни у кого, сбрасываем мьют
+    if (!lora_status().any_alarm) {
+        muted_alarm_id = 0;
+    }
 
     // 2. ЛОГИКА (вычисляем состояние на основе предыдущих данных)
     // ВАЖНО: compute_state вызывается здесь, чтобы мы знали текущее состояние
@@ -53,13 +75,7 @@ void loop() {
     water.is_salt = true;   
     pulse.is_worn = true;   
 
-    State state = compute_state(
-        water, 
-        movement, 
-        pulse, 
-        button_alarm(),
-        button_hold_cancel() 
-    );
+    State state = compute_state(water, movement, pulse, button_alarm(), button_consume_hold());
 
     // Если тревога была, а теперь стала безопасной — очищаем буфер!
     static State prev_state = State::DRY;
@@ -88,8 +104,8 @@ void loop() {
 
     // 5. ДЕЙСТВИЯ
     lora_update(state);
-    led_update(state);
-    vibro_update(state);
+    led_update(state, lora_status(), muted_alarm_id);
+    vibro_update(state, lora_status(), muted_alarm_id);
 
     // 6. ЛОГИ
     if (now - last_log_ms >= 2000) {

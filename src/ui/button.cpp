@@ -1,22 +1,19 @@
 #include "button.h"
 #include "../config.h"
 
-// ---------- настройки ----------
-#define CLICKS_TO_ALARM     3       // сколько кликов = тревога
-#define CLICK_WINDOW_MS     1500    // за сколько мс должны уложиться клики
-#define HOLD_TO_CANCEL_MS   5000    // удержание = отмена
-#define DEBOUNCE_MS         40      // антидребезг
+#define CLICKS_TO_ALARM     3       
+#define CLICK_WINDOW_MS     1500    
+#define HOLD_TO_CANCEL_MS   5000    
+#define DEBOUNCE_MS         40      
 
-// ---------- состояние ----------
 static bool manual_alarm = false;
-
-static bool raw_pressed = false;    // последнее стабильное состояние кнопки
-static bool last_read = false;      // предыдущее сырое чтение (для фронта)
-static uint32_t changed_at = 0;     // когда изменилось сырое чтение (для антидребезга)
-
-static uint32_t pressed_at = 0;     // когда началось текущее нажатие
-static uint8_t clicks = 0;          // счётчик кликов
-static uint32_t first_click_at = 0; // когда был первый клик в серии
+static bool raw_pressed = false;
+static bool last_read = false;
+static uint32_t changed_at = 0;
+static uint32_t pressed_at = 0;
+static uint8_t clicks = 0;
+static uint32_t first_click_at = 0;
+static bool hold_consumed = false; // Флаг, чтобы удержание сработало только раз
 
 bool button_init() {
     pinMode(PIN_BUTTON, INPUT_PULLUP);
@@ -24,35 +21,30 @@ bool button_init() {
     raw_pressed = false;
     last_read = false;
     clicks = 0;
+    hold_consumed = false;
     return true;
 }
 
 void button_update() {
-    // ---------- 1. Читаем пин и делаем антидребезг ----------
+    uint32_t now = millis();
     bool reading = (digitalRead(PIN_BUTTON) == LOW);
 
     if (reading != last_read) {
         last_read = reading;
-        changed_at = millis();
+        changed_at = now;
     }
 
-    // Считаем сигнал стабильным, только если он держится DEBOUNCE_MS
-    if (reading != raw_pressed && millis() - changed_at >= DEBOUNCE_MS) {
+    if (reading != raw_pressed && now - changed_at >= DEBOUNCE_MS) {
         raw_pressed = reading;
 
-        // ---------- 2. Фронт нажатия ----------
         if (raw_pressed) {
-            pressed_at = millis();
+            pressed_at = now; 
+            hold_consumed = false; // Сбрасываем при новом нажатии
 
-            // Если серия кликов уже "остыла" — начинаем новую
-            if (clicks > 0 && millis() - first_click_at > CLICK_WINDOW_MS) {
-                clicks = 0;
-            }
-
-            if (clicks == 0) first_click_at = millis();
+            if (clicks > 0 && now - first_click_at > CLICK_WINDOW_MS) clicks = 0;
+            if (clicks == 0) first_click_at = now;
             clicks++;
 
-            // Достигли порога — включаем тревогу
             if (clicks >= CLICKS_TO_ALARM && !manual_alarm) {
                 manual_alarm = true;
                 clicks = 0;
@@ -60,14 +52,7 @@ void button_update() {
         }
     }
 
-    // ---------- 3. Удержание для отмены ----------
-    if (raw_pressed && manual_alarm && millis() - pressed_at >= HOLD_TO_CANCEL_MS) {
-        manual_alarm = false;
-        clicks = 0;
-    }
-
-    // ---------- 4. Сброс счётчика кликов по времени ----------
-    if (!manual_alarm && clicks > 0 && millis() - first_click_at > CLICK_WINDOW_MS) {
+    if (!manual_alarm && clicks > 0 && now - first_click_at > CLICK_WINDOW_MS) {
         clicks = 0;
     }
 }
@@ -76,7 +61,18 @@ bool button_alarm() {
     return manual_alarm;
 }
 
-bool button_hold_cancel() {
-    // Возвращает true, если кнопка зажата 5 секунд и более
-    return raw_pressed && (millis() - pressed_at >= HOLD_TO_CANCEL_MS);
+bool button_consume_hold() {
+    // Если кнопка зажата 5 секунд и мы еще не отдавали этот сигнал
+    if (raw_pressed && (millis() - pressed_at >= HOLD_TO_CANCEL_MS)) {
+        if (!hold_consumed) {
+            hold_consumed = true;
+            return true;
+        }
+    }
+    return false;
+}
+
+void button_clear_alarm() {
+    manual_alarm = false;
+    clicks = 0;
 }
