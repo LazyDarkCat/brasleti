@@ -10,7 +10,7 @@ static inline float mag_gyro(const MPUData& d) {
 }
 
 static MovementPattern classify(const MPUData* data, int n, MovementInfo& info) {
-    if (n < 50) return PATTERN_IDLE;
+    if (n < 30) return PATTERN_IDLE; // Для старого буфера хватит 30 сэмплов
 
     float mean_a = 0, mean_g = 0;
     for (int i = 0; i < n; i++) {
@@ -27,19 +27,20 @@ static MovementPattern classify(const MPUData* data, int n, MovementInfo& info) 
     }
     info.std_accel = sqrtf(std_a / n);
 
-    // --- ЛОГИКА НА ОСНОВЕ ТВОИХ ЗАМЕРОВ ---
+    // --- ЛОГИКА ДЛЯ MPU6050 ---
     
-    // 1. ПОКОЙ (на столе или рука висит)
-    if (info.std_accel < 0.05f) {
+    // 1. ПОКОЙ (на столе). У MPU6050 небольшой шум, поэтому ставим 0.1
+    if (info.std_accel < 0.1f && info.mean_gyro < 20.0f) {
         return PATTERN_IDLE;
     }
     
-    // 2. БАРАХТАНЬЕ (DROWNING) - резкие удары (у тебя было > 1.2, ставим порог 0.7)
-    if (info.std_accel > 0.7f) {
+    // 2. БАРАХТАНЬЕ (DROWNING - тряска). 
+    // Здесь важны ОБА параметра: и сильные рывки (std_a), и дикое вращение (mean_g)
+    if (info.std_accel > 0.4f && info.mean_gyro > 150.0f) {
         return PATTERN_DROWNING;
     }
     
-    // 3. ПЛАВАНИЕ (всё остальное, что плавно шевелится: брасс, лягушка)
+    // 3. ПЛАВАНИЕ (всё остальное). При плавании вращение есть, но оно плавное.
     return PATTERN_SWIMMING;
 }
 
@@ -50,7 +51,7 @@ MovementInfo filter_update() {
     MovementInfo info = {};
     info.samples = n;
 
-    if (n < 50) {
+    if (n < 30) {
         info.pattern = PATTERN_IDLE;
     } else {
         info.pattern = classify(buffer_get_array(), n, info);
