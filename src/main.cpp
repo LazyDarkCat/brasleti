@@ -1,3 +1,4 @@
+#ifndef SHIP_STATION
 #include <Arduino.h>
 #include <Wire.h>
 
@@ -12,6 +13,50 @@
 #include "indicators/vibro.h"
 #include "logic/logic.h"
 #include "radio/lora.h"
+
+#ifdef BRACELET_RECEIVER
+// Bare Heltec: no external sensor, button, LED or motor access.
+void setup() {
+    Serial.begin(115200);
+    delay(1000);
+    Serial.println("\n=== LORA RECEIVER (NO SENSORS) ===");
+    if (!lora_init()) Serial.println("RADIO INIT FAILED - check hardware and restart");
+}
+
+void loop() {
+    // Send a neutral status so the other bracelet also sees this node online.
+    lora_update(State::DRY);
+    const auto &link = lora_status();
+    static uint32_t lastLog = 0;
+    static int previousOnline = -1;
+    static bool previousAlarm = false;
+    static uint32_t previousSource = 0;
+    const uint32_t now = millis();
+    if (now - lastLog >= 2000 || previousOnline != link.peers_online ||
+        previousAlarm != link.any_alarm || previousSource != link.alarm_from) {
+        lastLog = now;
+        previousOnline = link.peers_online;
+        previousAlarm = link.any_alarm;
+        previousSource = link.alarm_from;
+        const char *message = !link.ready ? "RADIO_ERROR" :
+            link.peers_online == 0 ? "NO_LINK (alarm status unknown)" :
+            link.any_alarm ? "REMOTE_ALARM" : "ONLINE (no current remote alarm)";
+        Serial.printf("[%lu ms] %s | Peers %d/%d | Any Alarm: %d\n",
+            (unsigned long)now, message, link.peers_online,
+            link.peers_total, link.any_alarm);
+        int count = 0;
+        const PeerInfo *peers = lora_get_peers(count);
+        for (int i = 0; i < count; ++i) {
+            const uint32_t age = now - peers[i].last_seen_ms;
+            Serial.printf("  ID=%08lX %s last_state=%s last_alarm=%d age_ms=%lu\n",
+                (unsigned long)peers[i].id,
+                age < PEER_TIMEOUT_MS ? "ONLINE" : "OFFLINE",
+                state_name(peers[i].state), peers[i].alarm, (unsigned long)age);
+        }
+    }
+    delay(10);
+}
+#else
 
 static MovementInfo movement = {};
 static PulseData pulse = {};
@@ -126,3 +171,7 @@ void loop() {
 
     vTaskDelay(10);
 }
+
+#endif // BRACELET_RECEIVER
+
+#endif // SHIP_STATION

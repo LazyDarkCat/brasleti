@@ -60,6 +60,7 @@ void lora_update(State my_state) {
     const uint32_t now = millis();
 
     // ---- 1. Отправка раз в секунду + jitter 0..300 мс ----
+    #ifndef SHIP_STATION
     if (status.ready && (now - last_send_ms) >= (1000 + esp_random() % 300)) {
         last_send_ms = now;
 
@@ -78,6 +79,7 @@ void lora_update(State my_state) {
     }
 
     // ---- 2. Приём ----
+#endif
     if (received_flag) {
         received_flag = false;
 
