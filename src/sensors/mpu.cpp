@@ -1,53 +1,47 @@
 #include "mpu.h"
 #include "config.h"
 #include <Wire.h>
-#include <Adafruit_BNO055.h>
 
-// Датчик на шине Wire1 (41, 42)
-Adafruit_BNO055 bno = Adafruit_BNO055(55, 0x28, &Wire1);
+#define MPU_ADDR 0x68
+#define PWR_MGMT_1 0x6B
+#define ACCEL_XOUT_H 0x3B
+
+float biasGx, biasGy, biasGz;
 
 bool mpu_init() {
     Wire1.begin(I2C_SDA, I2C_SCL);
-    Wire1.setClock(100000); 
-    
-    // ДАЕМ ЧИПУ BNO055 ВРЕМЯ НА ЗАГРУЗКУ (убирает спам ошибок)
-    delay(800); 
-
-    Serial.println("Проверка BNO055...");
-    if (!bno.begin()) {
-        Serial.println("ОШИБКА: BNO055 не найден!");
-        return false;
-    }
-    
-    delay(50); 
-    bno.setExtCrystalUse(true); 
-    Serial.println("BNO055 УСПЕШНО ЗАПУЩЕН!");
+    Wire1.setClock(100000);
+    Wire1.beginTransmission(MPU_ADDR);
+    Wire1.write(PWR_MGMT_1);
+    Wire1.write(0x00); // Разбудить
+    Wire1.endTransmission();
+    delay(100);
     return true;
 }
 
 MPUData mpu_read() {
     MPUData data = {};
+    data.success = false;
     
-    imu::Vector<3> accel = bno.getVector(Adafruit_BNO055::VECTOR_LINEARACCEL);
-    imu::Vector<3> gyro = bno.getVector(Adafruit_BNO055::VECTOR_GYROSCOPE);
-
-    // Защита от зависания шины
-    if (isnan(accel.x()) || isnan(gyro.x())) {
-        data.success = false;
-        return data;
-    }
-
-    // Ускорение: м/с^2 -> g
-    data.ax = accel.x() / 9.80665;
-    data.ay = accel.y() / 9.80665;
-    data.az = accel.z() / 9.80665;
-
-    // Гироскоп: рад/с -> градусы/с
-    data.gx = gyro.x() * 180.0 / PI;
-    data.gy = gyro.y() * 180.0 / PI;
-    data.gz = gyro.z() * 180.0 / PI;
-    data.temp = 25.0; // Заглушка
-
+    Wire1.beginTransmission(MPU_ADDR);
+    Wire1.write(ACCEL_XOUT_H);
+    Wire1.endTransmission(false);
+    if (Wire1.requestFrom(MPU_ADDR, 14) != 14) return data;
+    
+    int16_t rawAx = Wire1.read() << 8 | Wire1.read();
+    int16_t rawAy = Wire1.read() << 8 | Wire1.read();
+    int16_t rawAz = Wire1.read() << 8 | Wire1.read();
+    int16_t rawTemp = Wire1.read() << 8 | Wire1.read();
+    int16_t rawGx = Wire1.read() << 8 | Wire1.read();
+    int16_t rawGy = Wire1.read() << 8 | Wire1.read();
+    int16_t rawGz = Wire1.read() << 8 | Wire1.read();
+    
+    data.ax = rawAx / 16384.0;
+    data.ay = rawAy / 16384.0;
+    data.az = rawAz / 16384.0;
+    data.gx = rawGx / 131.0;
+    data.gy = rawGy / 131.0;
+    data.gz = rawGz / 131.0;
     data.success = true;
     return data;
 }

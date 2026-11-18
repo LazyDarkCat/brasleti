@@ -4,8 +4,7 @@
 #define I2C_SCL 42
 
 #define PIN_WATER 4
-//#define PIN_LED 45
-#define PIN_LED 35   // светодиод на лоре
+#define PIN_LED 45      // <-- ВОЗВРАЩАЕМ 45 (внешний светодиод)
 #define PIN_BUTTON 6
 #define PIN_VIBRO 5
 

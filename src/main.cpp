@@ -6,7 +6,6 @@
 #include "sensors/mpu_buffer.h"
 #include "sensors/mpu_filter.h"
 #include "sensors/water.h"
-#include "sensors/pulse.h"
 #include "ui/button.h"
 #include "indicators/led.h"
 #include "indicators/vibro.h"
@@ -14,7 +13,6 @@
 #include "radio/lora.h"
 
 static MovementInfo movement = {};
-static PulseData pulse = {};
 static uint32_t last_log_ms = 0;
 
 // Таймеры для разгрузки I2C
@@ -28,7 +26,6 @@ void setup() {
 
     if (!mpu_init()) Serial.println("MPU INIT FAILED");
     if (!lora_init()) Serial.println("LORA FAILED");
-    if (!pulse_init()) Serial.println("PULSE INIT FAILED");
     
     buffer_init();
     water_init();
@@ -68,14 +65,13 @@ void loop() {
     }
 
     // 2. ЛОГИКА (вычисляем состояние на основе предыдущих данных)
-    // ВАЖНО: compute_state вызывается здесь, чтобы мы знали текущее состояние
+    // 4. ВОДА
     WaterData water = water_read();
-    
-    // ТЕСТОВАЯ ОБМАНКА (не забудь убрать для реального теста)
-    water.is_salt = true;   
-    pulse.is_worn = true;   
 
-    State state = compute_state(water, movement, pulse, button_alarm(), button_consume_hold());
+    // 5. ЛОГИКА
+    PulseData dummy_pulse = {true, 0}; // <--- ЗАГЛУШКА (надет, пульс 0)
+    
+    State state = compute_state(water, movement, dummy_pulse, button_alarm(), false); 
 
     // Если тревога была, а теперь стала безопасной — очищаем буфер!
     static State prev_state = State::DRY;
@@ -93,13 +89,6 @@ void loop() {
     if (!is_alarm_active && (now - last_mpu_ms >= 50)) {
         last_mpu_ms = now;
         movement = filter_update();
-    }
-
-    // 4. ПУЛЬС (раз в 500 мс)
-    static uint32_t last_pulse_ms = 0;
-    if (now - last_pulse_ms >= 500) {
-        last_pulse_ms = now;
-        pulse = pulse_read();
     }
 
     // 5. ДЕЙСТВИЯ
@@ -125,8 +114,8 @@ void loop() {
         }
         
         Serial.println("--------------------------------------------------");
-        Serial.printf("STATE : %-11s | WATER: %-5s (%d) | WORN: %d\n", 
-                      state_name(state), water_str, water.raw, pulse.is_worn);
+        Serial.printf("STATE : %-11s | WATER: %-5s (%d)", 
+                      state_name(state), water_str, water.raw);
                       
         // В блоке вывода логов, замени старую строчку SENSORS на эту:
         Serial.printf("SENSORS: PAT:%s n=%d | BTN:%d\n", 
