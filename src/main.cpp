@@ -43,16 +43,16 @@ void loop() {
     const uint32_t now = millis();
 
     // 1. КНОПКА
-    static uint32_t muted_alarm_id = 0; // ID того, кого мы замьютили
+    static uint32_t muted_alarm_id = 0; 
     button_update();
 
-    // Обработка зажатия кнопки на 5 секунд
-    if (button_consume_hold()) {
-        // Если у нас своя ручная тревога — сбрасываем её
+    // СОХРАНЯЕМ РЕЗУЛЬТАТ В ПЕРЕМЕННУЮ (чтобы использовать в логике)
+    bool force_cancel = button_consume_hold();
+
+    if (force_cancel) {
         if (button_alarm()) {
             button_clear_alarm();
         }
-        // Если у соседа тревога, мы ее мьютим (или размьютим, если уже был мьют)
         else if (lora_status().any_alarm) {
             if (muted_alarm_id == lora_status().alarm_from) {
                 muted_alarm_id = 0; // Размьютить
@@ -62,35 +62,32 @@ void loop() {
         }
     }
 
-    // Если тревоги больше нет ни у кого, сбрасываем мьют
     if (!lora_status().any_alarm) {
         muted_alarm_id = 0;
     }
 
-    // 2. ЛОГИКА (вычисляем состояние на основе предыдущих данных)
-    // ВАЖНО: compute_state вызывается здесь, чтобы мы знали текущее состояние
+    // 2. ЛОГИКА
     WaterData water = water_read();
     
-    // ТЕСТОВАЯ ОБМАНКА (не забудь убрать для реального теста)
+    // ТЕСТОВАЯ ОБМАНКА (пока оставляем)
     water.is_salt = true;   
     pulse.is_worn = true;   
 
-    State state = compute_state(water, movement, pulse, button_alarm(), button_consume_hold());
+    // Передаем сохраненный force_cancel!
+    State state = compute_state(water, movement, pulse, button_alarm(), force_cancel);
 
     // Если тревога была, а теперь стала безопасной — очищаем буфер!
     static State prev_state = State::DRY;
     if ((prev_state == State::WET_DANGER || prev_state == State::MANUAL_ALARM) && 
         (state == State::DRY || state == State::WET_SAFE)) {
-        buffer_init(); // Стираем данные, накопленные во время вибрации мотора
-        movement = {}; // Сбрасываем паттерн в IDLE
+        buffer_init(); 
+        movement = {}; 
     }
     prev_state = state;
 
-    // 3. MPU (Читаем ТОЛЬКО если тревога НЕ активна)
-    bool is_alarm_active = (state == State::WET_DANGER || state == State::MANUAL_ALARM);
-    
+    // 3. MPU (ТЕПЕРЬ ЧИТАЕМ ВСЕГДА, без условий)
     static uint32_t last_mpu_ms = 0;
-    if (!is_alarm_active && (now - last_mpu_ms >= 50)) {
+    if (now - last_mpu_ms >= 50) {
         last_mpu_ms = now;
         movement = filter_update();
     }
@@ -114,25 +111,19 @@ void loop() {
         const char* water_str = !water.state ? "DRY" : (water.is_salt ? "SALT" : "FRESH");
         
         const char* pat_str = "UNKNOWN";
-        if (is_alarm_active) {
-            pat_str = "SKIP(ALARM)"; // Показываем, что мы забили на чтение
-        } else {
-            switch(movement.pattern) {
-                case PATTERN_IDLE:          pat_str = "IDLE"; break;
-                case PATTERN_SWIMMING:      pat_str = "SWIM"; break;
-                case PATTERN_DROWNING:      pat_str = "DROWN"; break;
-            }
+        switch(movement.pattern) {
+            case PATTERN_IDLE:          pat_str = "IDLE"; break;
+            case PATTERN_SWIMMING:      pat_str = "SWIM"; break;
+            case PATTERN_DROWNING:      pat_str = "DROWN"; break;
         }
         
         Serial.println("--------------------------------------------------");
         Serial.printf("STATE : %-11s | WATER: %-5s (%d) | WORN: %d\n", 
                       state_name(state), water_str, water.raw, pulse.is_worn);
                       
-        // В блоке вывода логов, замени старую строчку SENSORS на эту:
         Serial.printf("SENSORS: PAT:%s n=%d | BTN:%d\n", 
                       pat_str, movement.samples, button_alarm());
         
-        // Вот эти цифры нам нужны для калибровки:
         Serial.printf("METRICS: std_a=%.2f | mean_g=%.0f\n", 
                       movement.std_accel, movement.mean_gyro);
                       
