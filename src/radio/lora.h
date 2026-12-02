@@ -1,6 +1,5 @@
 #pragma once
 #include <stdint.h>
-#include "protocol.h"
 #include "../logic/logic.h"
 
 #define MAX_PEERS        10

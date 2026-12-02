@@ -1,5 +1,4 @@
 #pragma once
-#include <stdint.h>
 
 struct BatteryInfo {
     float voltage;      // Сырое напряжение (для дебага)

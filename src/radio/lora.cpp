@@ -1,5 +1,7 @@
 #include "lora.h"
-#include "config.h"
+#include "../config.h"
+#include "protocol.h"
+#include <Arduino.h>
 #include <RadioLib.h>
 #include <SPI.h>
 #include <esp_system.h>

@@ -1,5 +1,4 @@
 #include "battery.h"
-#include "../config.h"
 #include <Arduino.h>
 
 #define BAT_ADC_PIN    1    // GPIO 1

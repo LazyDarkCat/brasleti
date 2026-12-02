@@ -1,6 +1,5 @@
 #pragma once
-#include <Arduino.h>
-#include "mpu.h"
+#include "../sensors/mpu.h"
 
 #define BUFFER_CAPACITY 60
 

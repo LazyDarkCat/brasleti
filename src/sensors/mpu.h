@@ -1,5 +1,4 @@
 #pragma once
-#include <Arduino.h>
 
 struct MPUData {
     float ax, ay, az;     // ускорение

@@ -1,5 +1,6 @@
 #pragma once
-#include "logic/logic.h"
+#include <stdint.h>
+#include "../logic/logic.h"
 #include "../radio/lora.h"
 
 void vibro_init();

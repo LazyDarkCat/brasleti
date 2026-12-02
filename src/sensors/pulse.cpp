@@ -1,5 +1,5 @@
 #include "pulse.h"
-#include "config.h"
+#include "../config.h"
 #include <Arduino.h>
 #include <Wire.h>
 #include <MAX30105.h>

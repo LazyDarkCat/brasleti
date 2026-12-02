@@ -1,6 +1,6 @@
 #pragma once
 
 #include "mpu.h"
-#include "mpu_filter.h"
+#include "../logic/mpu_filter.h"
 #include "water.h"
-#include "mpu_buffer.h"
+#include "../logic/mpu_buffer.h"

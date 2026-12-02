@@ -1,6 +1,6 @@
 #pragma once
 #include <stdint.h>
-#include "logic/logic.h"
+#include "../logic/logic.h"
 #include "../radio/lora.h"
 
 void led_init();

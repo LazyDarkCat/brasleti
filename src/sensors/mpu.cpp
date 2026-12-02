@@ -1,5 +1,7 @@
 #include "mpu.h"
-#include "config.h"
+#include "../config.h"
+#include <Arduino.h>
+#include <math.h>
 #include <Wire.h>
 #include <Adafruit_BNO055.h>
 

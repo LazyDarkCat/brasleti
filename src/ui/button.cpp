@@ -1,4 +1,5 @@
 #include "button.h"
+#include <Arduino.h>
 #include "../config.h"
 
 #define CLICKS_TO_ALARM     3       

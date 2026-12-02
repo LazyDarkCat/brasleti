@@ -1,6 +1,6 @@
 #include "vibro.h"
 #include <Arduino.h>
-#include "config.h"
+#include "../config.h"
 
 void vibro_init() {
     pinMode(PIN_VIBRO, OUTPUT);

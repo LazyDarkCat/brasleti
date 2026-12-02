@@ -1,10 +1,10 @@
 #include <Arduino.h>
-#include <Wire.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
-#include "config.h"
 #include "sensors/mpu.h"
-#include "sensors/mpu_buffer.h"
-#include "sensors/mpu_filter.h"
+#include "logic/mpu_buffer.h"
+#include "logic/mpu_filter.h"
 #include "sensors/water.h"
 #include "sensors/pulse.h"
 #include "sensors/battery.h"

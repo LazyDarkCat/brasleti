@@ -1,5 +1,4 @@
 #pragma once
-#include <Arduino.h>
 
 bool button_init();
 void button_update();

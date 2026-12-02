@@ -1,4 +1,6 @@
 #include "mpu_filter.h"
+#include "mpu_buffer.h"
+#include "../sensors/mpu.h"
 #include <math.h>
 
 static inline float mag_accel(const MPUData& d) {

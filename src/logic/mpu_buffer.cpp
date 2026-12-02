@@ -1,5 +1,6 @@
 #include "mpu_buffer.h"
-#include <cstring>
+#include <Arduino.h>
+#include <string.h>
 
 static MPUData data_array[BUFFER_CAPACITY];
 static int count = 0;

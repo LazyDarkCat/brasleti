@@ -1,6 +1,6 @@
 #pragma once
 #include <stdint.h>
-#include "../sensors/mpu_filter.h"
+#include "mpu_filter.h"
 #include "../sensors/water.h"
 #include "../sensors/pulse.h"
 

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <Arduino.h>
 
 enum WaterState {
     WATER_DRY,

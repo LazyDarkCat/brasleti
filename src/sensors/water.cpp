@@ -1,4 +1,5 @@
 #include "water.h"
+#include <Arduino.h>
 #include "../config.h"
 
 #define EXCITATION_PIN 7

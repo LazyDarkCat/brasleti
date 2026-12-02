@@ -1,6 +1,6 @@
 #include "led.h"
 #include <Arduino.h>
-#include "config.h"
+#include "../config.h"
 
 void led_init() {
     pinMode(PIN_LED, OUTPUT);
