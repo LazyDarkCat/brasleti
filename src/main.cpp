@@ -15,11 +15,13 @@
 
 static MovementInfo movement = {};
 static PulseData pulse = {};
+static BatteryInfo battery = {0.0f, 0, false};
 static uint32_t last_log_ms = 0;
 
 // Таймеры для разгрузки I2C
 static uint32_t last_mpu_ms = 0;
 static uint32_t last_pulse_ms = 0;
+static uint32_t last_bat_ms = 0;
 
 void setup() {
     Serial.begin(115200);
@@ -35,6 +37,7 @@ void setup() {
     button_init();
     led_init();
     vibro_init();
+    battery_init();
 
     Serial.println("=== READY ===");
 }
@@ -99,6 +102,12 @@ void loop() {
         pulse = pulse_read();
     }
 
+    static uint32_t last_bat_ms = 0;
+    if (now - last_bat_ms >= 5000) {
+        last_bat_ms = now;
+        battery = battery_read();
+    }
+
     // 5. ДЕЙСТВИЯ
     lora_update(state);
     led_update(state, lora_status(), muted_alarm_id);
@@ -129,6 +138,9 @@ void loop() {
                       
         Serial.printf("RADIO : Peers %d/%d | Any Alarm: %d\n", 
                       lora_status().peers_online, lora_status().peers_total, lora_status().any_alarm);
+
+        Serial.printf("BATTERY: %d%% (%.2fV) | CHARGING: %d\n", 
+                      battery.percentage, battery.voltage, battery.is_charging);
     }
 
     vTaskDelay(10);
