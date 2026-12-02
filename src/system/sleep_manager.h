@@ -1,4 +1,5 @@
 #pragma once
+#include <Arduino.h>
 
 // Причины, по которым браслет проснулся
 enum class WakeReason {
