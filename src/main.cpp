@@ -7,29 +7,60 @@
 #include "sensors/mpu_filter.h"
 #include "sensors/water.h"
 #include "sensors/pulse.h"
+#include "sensors/battery.h"
 #include "ui/button.h"
 #include "indicators/led.h"
 #include "indicators/vibro.h"
 #include "logic/logic.h"
 #include "radio/lora.h"
+#include "system/sleep_manager.h" // <--- Менеджер сна
 
 static MovementInfo movement = {};
 static PulseData pulse = {};
 static BatteryInfo battery = {0.0f, 0, false};
 static uint32_t last_log_ms = 0;
 
-// Таймеры для разгрузки I2C
-static uint32_t last_mpu_ms = 0;
-static uint32_t last_pulse_ms = 0;
-static uint32_t last_bat_ms = 0;
-
 void setup() {
     Serial.begin(115200);
-    delay(1000);
-    Serial.println("\n=== BRACELET START ===");
+    delay(500); // Уменьшили задержку для более быстрого старта
+    Serial.println("\n=== BRACELET WAKE ===");
 
+    WakeReason reason = sleep_get_wake_reason();
+
+    // Если проснулись по таймеру — делаем быструю проверку
+    if (reason == WakeReason::TIMER) {
+        Serial.println("SYSTEM: Woke up by timer. Fast check...");
+        
+        // 1. Проверяем надетость
+        pulse_init();
+        delay(2000); // Даем датчику пульса прогреться
+        pulse = pulse_read();
+        
+        if (!pulse.is_worn) {
+            Serial.println("SYSTEM: Not worn. Sleeping.");
+            sleep_go_to_sleep();
+        }
+
+        // 2. Если надет, слушаем эфир 10 секунд (ищем сеть)
+        lora_init();
+        Serial.println("SYSTEM: Worn. Searching for network (10s)...");
+        uint32_t start = millis();
+        while (millis() - start < 10000) {
+            lora_update(State::DRY); 
+            delay(10);
+        }
+
+        if (lora_status().peers_online == 0) {
+            Serial.println("SYSTEM: No network. Sleeping.");
+            sleep_go_to_sleep();
+        }
+    }
+
+    // --- Если мы тут, значит: либо COLD_BOOT, либо BUTTON, либо прошли проверку ---
+    Serial.println("SYSTEM: Full wake up. Initializing all systems...");
+    
     if (!mpu_init()) Serial.println("MPU INIT FAILED");
-    if (!lora_init()) Serial.println("LORA FAILED");
+    if (!lora_init()) Serial.println("LORA FAILED"); // Повторная инициализация безопасна
     if (!pulse_init()) Serial.println("PULSE INIT FAILED");
     
     buffer_init();
@@ -49,7 +80,6 @@ void loop() {
     static uint32_t muted_alarm_id = 0; 
     button_update();
 
-    // СОХРАНЯЕМ РЕЗУЛЬТАТ В ПЕРЕМЕННУЮ (чтобы использовать в логике)
     bool force_cancel = button_consume_hold();
 
     if (force_cancel) {
@@ -72,11 +102,10 @@ void loop() {
     // 2. ЛОГИКА
     WaterData water = water_read();
     
-    // ТЕСТОВАЯ ОБМАНКА (пока оставляем)
+    // ТЕСТОВАЯ ОБМАНКА (закомментируй для проверки сна)
     water.is_salt = true;   
     pulse.is_worn = true;   
 
-    // Передаем сохраненный force_cancel!
     State state = compute_state(water, movement, pulse, button_alarm(), force_cancel);
 
     // Если тревога была, а теперь стала безопасной — очищаем буфер!
@@ -88,14 +117,13 @@ void loop() {
     }
     prev_state = state;
 
-    // 3. MPU (ТЕПЕРЬ ЧИТАЕМ ВСЕГДА, без условий)
+    // 3. ДАТЧИКИ
     static uint32_t last_mpu_ms = 0;
     if (now - last_mpu_ms >= 50) {
         last_mpu_ms = now;
         movement = filter_update();
     }
 
-    // 4. ПУЛЬС (раз в 500 мс)
     static uint32_t last_pulse_ms = 0;
     if (now - last_pulse_ms >= 500) {
         last_pulse_ms = now;
@@ -108,10 +136,30 @@ void loop() {
         battery = battery_read();
     }
 
-    // 5. ДЕЙСТВИЯ
+    // 4. ДЕЙСТВИЯ
     lora_update(state);
     led_update(state, lora_status(), muted_alarm_id);
     vibro_update(state, lora_status(), muted_alarm_id);
+
+    // 5. ЛОГИКА СНА И HEARTBEAT
+    static uint32_t last_worn_ms = 0;
+    static uint32_t last_peer_ms = 0;
+    
+    // Обновляем таймеры, если условия "жизни" соблюдены
+    if (pulse.is_worn) last_worn_ms = now;
+    if (lora_status().peers_online > 0) last_peer_ms = now;
+
+    bool is_alarm = (state == State::WET_DANGER || state == State::MANUAL_ALARM);
+    
+    // Если сняли или нет сети больше минуты, и нет тревоги — спать
+    if (!is_alarm && (now - last_worn_ms > 60000 || now - last_peer_ms > 60000)) {
+        sleep_go_to_sleep();
+    }
+
+    // Мигаем "сердцем", если мы не спим и нет тревоги
+    if (!is_alarm) {
+        sleep_blink_heartbeat();
+    }
 
     // 6. ЛОГИ
     if (now - last_log_ms >= 2000) {
