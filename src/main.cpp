@@ -3,6 +3,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include "config.h"             // <--- Добавлен для SLEEP_TIMEOUT_MS
 #include "sensors/mpu.h"
 #include "logic/mpu_buffer.h"
 #include "logic/mpu_filter.h"
@@ -14,7 +15,7 @@
 #include "indicators/vibro.h"
 #include "logic/logic.h"
 #include "radio/lora.h"
-#include "system/sleep_manager.h" // <--- Менеджер сна
+#include "system/sleep_manager.h"
 
 static MovementInfo movement = {};
 static PulseData pulse = {};
@@ -23,8 +24,8 @@ static uint32_t last_log_ms = 0;
 
 void setup() {
     Serial.begin(115200);
-    delay(500); // Уменьшили задержку для более быстрого старта
-    Wire1.setTimeOut(50);
+    delay(500); 
+    Wire1.setTimeOut(50); // Защита шины I2C от зависаний
     Serial.println("\n=== BRACELET WAKE ===");
 
     WakeReason reason = sleep_get_wake_reason();
@@ -62,7 +63,7 @@ void setup() {
     Serial.println("SYSTEM: Full wake up. Initializing all systems...");
     
     if (!mpu_init()) Serial.println("MPU INIT FAILED");
-    if (!lora_init()) Serial.println("LORA FAILED"); // Повторная инициализация безопасна
+    if (!lora_init()) Serial.println("LORA FAILED"); 
     if (!pulse_init()) Serial.println("PULSE INIT FAILED");
     
     buffer_init();
@@ -104,13 +105,12 @@ void loop() {
     // 2. ЛОГИКА
     WaterData water = water_read();
     
-    // ТЕСТОВАЯ ОБМАНКА (закомментируй для проверки сна)
+    // ТЕСТОВАЯ ОБМАНКА ВОДЫ (раскомментируй, если тестируешь без воды)
     water.is_salt = true;   
-    // pulse.is_worn = true;   
 
     State state = compute_state(water, movement, pulse, button_alarm(), force_cancel);
 
-    // Если тревога была, а теперь стала безопасной — очищаем буфер!
+    // Если тревога была, а теперь стала безопасной — очищаем буфер MPU!
     static State prev_state = State::DRY;
     if ((prev_state == State::WET_DANGER || prev_state == State::MANUAL_ALARM) && 
         (state == State::DRY || state == State::WET_SAFE)) {
@@ -119,7 +119,7 @@ void loop() {
     }
     prev_state = state;
 
-    // 3. ДАТЧИКИ
+    // 3. ЧТЕНИЕ ДАТЧИКОВ
     static uint32_t last_mpu_ms = 0;
     if (now - last_mpu_ms >= 50) {
         last_mpu_ms = now;
@@ -143,27 +143,26 @@ void loop() {
     led_update(state, lora_status(), muted_alarm_id);
     vibro_update(state, lora_status(), muted_alarm_id);
 
-    // 5. ЛОГИКА СНА И HEARTBEAT
-    static uint32_t last_worn_ms = 0;
-    static uint32_t last_peer_ms = 0;
+    // 5. ЛОГИКА СНА
+    static uint32_t last_active_ms = 0;
     
-    // Обновляем таймеры, если условия "жизни" соблюдены
-    if (pulse.is_worn) last_worn_ms = now;
-    if (lora_status().peers_online > 0) last_peer_ms = now;
-
     bool is_alarm = (state == State::WET_DANGER || state == State::MANUAL_ALARM);
+    bool has_peers = (lora_status().peers_online > 0);
     
-    // Если сняли или нет сети больше минуты, и нет тревоги — спать
-    if (!is_alarm && (now - last_worn_ms > 60000 || now - last_peer_ms > 60000)) {
+    // Браслет активен, если он надет, есть сеть или идет тревога
+    bool is_active = pulse.is_worn || has_peers || is_alarm;
+
+    // Если активны — продлеваем "жизнь" таймеру
+    if (is_active) {
+        last_active_ms = now;
+    }
+
+    // Если не активны дольше SLEEP_TIMEOUT_MS (3 минуты) — уходим в сон
+    if (!is_active && (now - last_active_ms > SLEEP_TIMEOUT_MS)) {
         sleep_go_to_sleep();
     }
 
-    // Мигаем "сердцем", если мы не спим и нет тревоги
-    if (!is_alarm) {
-        sleep_blink_heartbeat();
-    }
-
-    // 6. ЛОГИ
+    // 6. ЛОГИ (раз в 2 секунды)
     if (now - last_log_ms >= 2000) {
         last_log_ms = now;
 

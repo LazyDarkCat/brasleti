@@ -11,6 +11,11 @@
 
 #define PIN_VEXT 36
 
+// Время работы до ухода в сон (3 минуты)
+#define SLEEP_TIMEOUT_MS (3ULL * 60 * 1000)
+// Интервал пробуждения (1 минута)
+#define WAKE_INTERVAL_MIN 1
+
 // ---- LoRa (Heltec WiFi LoRa 32 V3, SX1262) ----
 #define PIN_LORA_CS    8
 #define PIN_LORA_DIO1  14

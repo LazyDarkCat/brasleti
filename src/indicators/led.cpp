@@ -8,19 +8,32 @@ void led_init() {
 }
 
 void led_update(State state, const LinkStatus& link, uint32_t muted_id) {
-    // 1. Своя тревога
+    uint32_t now = millis();
+
+    // 1. Своя тревога (быстрое мигание)
     if (state == State::WET_DANGER || state == State::MANUAL_ALARM) {
-        digitalWrite(PIN_LED, (millis() / 150) % 2 == 0 ? HIGH : LOW); 
+        digitalWrite(PIN_LED, (now / 150) % 2 == 0 ? HIGH : LOW); 
         return;
     }
     
-    // 2. Чужая тревога (с проверкой на мьют)
+    // 2. Чужая тревога (медленное мигание)
     bool peer_alarm = link.any_alarm && (link.alarm_from != muted_id);
     if (peer_alarm) {
-        digitalWrite(PIN_LED, (millis() / 500) % 2 == 0 ? HIGH : LOW); 
+        digitalWrite(PIN_LED, (now / 500) % 2 == 0 ? HIGH : LOW); 
         return;
     }
 
-    // 3. Обычный режим
-    digitalWrite(PIN_LED, state == State::WET_SAFE ? HIGH : LOW);
+    // 3. В воде (WET_SAFE) — горит постоянно
+    if (state == State::WET_SAFE) {
+        digitalWrite(PIN_LED, HIGH);
+        return;
+    }
+
+    // 4. Обычный режим (DRY) — Heartbeat (короткая вспышка раз в 5 секунд)
+    // Вместо delay(15) используем остаток от деления
+    if (now % 5000 < 15) {
+        digitalWrite(PIN_LED, HIGH);
+    } else {
+        digitalWrite(PIN_LED, LOW);
+    }
 }
