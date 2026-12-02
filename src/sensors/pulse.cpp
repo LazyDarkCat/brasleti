@@ -27,8 +27,8 @@ PulseData pulse_read() {
 
     long irValue = particleSensor.getIR();
 
-    // Если ИК-сигнал выше 50000, значит кожа отражает свет -> браслет надет
-    if (irValue > 50000) {
+    // Если ИК-сигнал выше 120000, значит кожа отражает свет -> браслет надет
+    if (irValue > 120000) {
         data.is_worn = true;
     }
 

@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <Wire.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -23,6 +24,7 @@ static uint32_t last_log_ms = 0;
 void setup() {
     Serial.begin(115200);
     delay(500); // Уменьшили задержку для более быстрого старта
+    Wire1.setTimeOut(50);
     Serial.println("\n=== BRACELET WAKE ===");
 
     WakeReason reason = sleep_get_wake_reason();
@@ -104,7 +106,7 @@ void loop() {
     
     // ТЕСТОВАЯ ОБМАНКА (закомментируй для проверки сна)
     water.is_salt = true;   
-    pulse.is_worn = true;   
+    // pulse.is_worn = true;   
 
     State state = compute_state(water, movement, pulse, button_alarm(), force_cancel);
 
