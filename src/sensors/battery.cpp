@@ -1,13 +1,15 @@
 #include "battery.h"
+#include "../config.h"
 #include <Arduino.h>
 
 #define BAT_ADC_PIN    1    // GPIO 1
 #define BAT_CTRL_PIN   37   // GPIO 37
-#define ADC_MULTIPLIER 5.42 // Коэффициент делителя Heltec V3 (может потребовать калибровки)
+#define ADC_MULTIPLIER 5.42 
 
 void battery_init() {
     pinMode(BAT_CTRL_PIN, OUTPUT);
-    digitalWrite(BAT_CTRL_PIN, HIGH); // Выключаем делитель для экономии
+    // МЕНЯЕМ ЛОГИКУ: возможно, для отключения нужен LOW
+    digitalWrite(BAT_CTRL_PIN, LOW); 
     
     analogReadResolution(12);
     analogSetPinAttenuation(BAT_ADC_PIN, ADC_11db);
@@ -16,32 +18,30 @@ void battery_init() {
 BatteryInfo battery_read() {
     BatteryInfo info = {0.0f, 0, false};
 
-    // 1. Включаем делитель и ждем стабилизации
-    digitalWrite(BAT_CTRL_PIN, LOW); 
+    // ВКЛЮЧАЕМ ДЕЛИТЕЛЬ (подаем HIGH)
+    digitalWrite(BAT_CTRL_PIN, HIGH); 
     delay(10);
 
-    // 2. Читаем АЦП (усредняем 10 раз)
     uint32_t raw = 0;
     for (int i = 0; i < 10; i++) {
         raw += analogRead(BAT_ADC_PIN);
         delay(2);
     }
     raw /= 10;
+    
+    // ВЫКЛЮЧАЕМ ДЕЛИТЕЛЬ (подаем LOW)
+    digitalWrite(BAT_CTRL_PIN, LOW);
 
-    // 3. Выключаем делитель
-    digitalWrite(BAT_CTRL_PIN, HIGH);
+    // ВЫВОДИМ СЫРЫЕ ДАННЫЕ (чтобы понять, видит ли плата хоть что-то)
+    // Serial.printf("BAT_RAW_ADC: %d\n", raw);
 
-    // 4. Считаем напряжение
     info.voltage = (raw / 4095.0f) * 3.3f * ADC_MULTIPLIER;
 
-    // 5. Считаем проценты (линейная интерполяция от 3.4В до 4.2В)
     float pct = (info.voltage - 3.4f) / (4.2f - 3.4f) * 100.0f;
     if (pct > 100.0f) pct = 100.0f;
     if (pct < 0.0f)   pct = 0.0f;
     info.percentage = (int)pct;
 
-    // 6. Определяем зарядку
-    // Если напряжение выше 4.15В — считаем, что подключен USB (идет зарядка или уже заряжен)
     if (info.voltage > 4.15f) {
         info.is_charging = true;
     }
