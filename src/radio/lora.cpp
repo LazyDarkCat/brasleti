@@ -2,7 +2,7 @@
 #include "config.h"
 #include <RadioLib.h>
 #include <SPI.h>
-#include <esp_system.h>
+#include <Arduino.h>
 
 namespace {
 SX1262 radio = new Module(PIN_LORA_CS, PIN_LORA_DIO1,
@@ -11,7 +11,6 @@ SX1262 radio = new Module(PIN_LORA_CS, PIN_LORA_DIO1,
 PeerInfo  peers[MAX_PEERS];
 int       peer_count = 0;
 LinkStatus status = {};
-uint32_t  last_send_ms = 0;
 volatile bool received_flag = false;
 
 void IRAM_ATTR on_receive() { received_flag = true; }
@@ -24,7 +23,7 @@ PeerInfo* find_or_add(uint32_t id) {
 
     PeerInfo* p = &peers[peer_count++];
     p->id           = id;
-    p->state        = State::DRY;
+    p->state        = RemoteState::DRY;
     p->last_seen_ms = 0;
     p->alarm        = false;
     return p;
@@ -33,10 +32,6 @@ PeerInfo* find_or_add(uint32_t id) {
 
 bool lora_init() {
     SPI.begin(PIN_LORA_SCK, PIN_LORA_MISO, PIN_LORA_MOSI, PIN_LORA_CS);
-
-    // Уникальный ID из MAC
-    const uint64_t mac = ESP.getEfuseMac();
-    status.self_id = uint32_t(mac ^ (mac >> 32));
 
     const int err = radio.begin(LORA_FREQUENCY_MHZ, 125.0, 7, 5,
                                 RADIOLIB_SX126X_SYNC_WORD_PRIVATE,
@@ -49,37 +44,20 @@ bool lora_init() {
 
     radio.setDio2AsRfSwitch(true);
     radio.setPacketReceivedAction(on_receive);
-    radio.startReceive();
+    const int rx_error = radio.startReceive();
+    if (rx_error != RADIOLIB_ERR_NONE) {
+        Serial.printf("LoRa receive failed: %d\n", rx_error);
+        return false;
+    }
 
     status.ready = true;
-    Serial.printf("LoRa OK, self_id=%08lX\n", (unsigned long)status.self_id);
+    Serial.println("LoRa OK");
     return true;
 }
 
-void lora_update(State my_state) {
+void lora_update() {
     const uint32_t now = millis();
 
-    // ---- 1. Отправка раз в секунду + jitter 0..300 мс ----
-    #ifndef SHIP_STATION
-    if (status.ready && (now - last_send_ms) >= (1000 + esp_random() % 300)) {
-        last_send_ms = now;
-
-        RadioPacket p;
-        p.magic     = RADIO_MAGIC;
-        p.sender_id = status.self_id;
-        p.state     = uint8_t(my_state);
-        p.type      = (my_state == State::WET_DANGER ||
-                       my_state == State::MANUAL_ALARM)
-                      ? MessageType::ALARM : MessageType::STATUS;
-
-        uint8_t buf[RADIO_PACKET_SIZE];
-        encode_packet(p, buf);
-        radio.transmit(buf, sizeof(buf));
-        radio.startReceive();
-    }
-
-    // ---- 2. Приём ----
-#endif
     if (received_flag) {
         received_flag = false;
 
@@ -88,38 +66,26 @@ void lora_update(State my_state) {
 
         if (radio.readData(buf, sizeof(buf)) == RADIOLIB_ERR_NONE) {
             RadioPacket p;
-            if (decode_packet(buf, len, p) && p.sender_id != status.self_id) {
+            if (decode_packet(buf, len, p)) {
                 PeerInfo* peer = find_or_add(p.sender_id);
                 if (peer) {
                     peer->last_seen_ms = now;
-                    peer->state        = State(p.state);
+                    peer->state        = p.state;
                     peer->alarm        = (p.type == MessageType::ALARM);
                 }
-                status.rssi = radio.getRSSI();
-                status.snr  = radio.getSNR();
             }
         }
         radio.startReceive();
     }
 
-    // ---- 3. Пересчёт статистики ----
-    int online = 0, total = 0;
-    bool any_alarm = false;
-    uint32_t alarm_from = 0;
-
-    for (int i = 0; i < peer_count; i++) {
-        total++;
-        const bool is_online = (now - peers[i].last_seen_ms) < PEER_TIMEOUT_MS;
-        if (is_online) online++;
-        if (is_online && peers[i].alarm && !any_alarm) {
-            any_alarm = true;
-            alarm_from = peers[i].id;
+    status.peers_online = 0;
+    status.any_alarm = false;
+    for (int i = 0; i < peer_count; ++i) {
+        if (now - peers[i].last_seen_ms < PEER_TIMEOUT_MS) {
+            ++status.peers_online;
+            status.any_alarm |= peers[i].alarm;
         }
     }
-    status.peers_online = online;
-    status.peers_total  = total;
-    status.any_alarm    = any_alarm;
-    status.alarm_from   = alarm_from;
 }
 
 const LinkStatus& lora_status() { return status; }

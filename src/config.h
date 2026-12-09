@@ -1,14 +1,5 @@
 #pragma once
 
-#define I2C_SDA 41
-#define I2C_SCL 42
-
-#define PIN_WATER 4
-//#define PIN_LED 45
-#define PIN_LED 35   // светодиод на лоре
-#define PIN_BUTTON 6
-#define PIN_VIBRO 5
-
 #define PIN_VEXT 36
 
 // ---- LoRa (Heltec WiFi LoRa 32 V3, SX1262) ----

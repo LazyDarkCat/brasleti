@@ -1,29 +1,29 @@
-﻿#ifdef SHIP_STATION
 #include <Arduino.h>
 #include <U8g2lib.h>
 #include "radio/lora.h"
+#include "config.h"
 
-// Heltec WiFi LoRa 32 V3 integrated OLED, separate from external sensors.
+// Heltec WiFi LoRa 32 V3 integrated OLED.
 static U8G2_SSD1306_128X64_NONAME_F_SW_I2C screen(U8G2_R0, 18, 17, 21);
-static const char* label(State s) {
+static const char* label(RemoteState s) {
     switch(s) {
-        case State::DRY: return "DRY";
-        case State::WET_SAFE: return "WATER";
-        case State::WET_DANGER: return "DANGER";
-        case State::MANUAL_ALARM: return "SOS";
+        case RemoteState::DRY: return "DRY";
+        case RemoteState::WET_SAFE: return "WATER";
+        case RemoteState::WET_DANGER: return "DANGER";
+        case RemoteState::MANUAL_ALARM: return "SOS";
     }
     return "UNKNOWN";
 }
 void setup() {
     Serial.begin(115200);
-    pinMode(36, OUTPUT); digitalWrite(36, LOW);
+    pinMode(PIN_VEXT, OUTPUT); digitalWrite(PIN_VEXT, LOW);
     delay(100);
     screen.begin(); screen.setFont(u8g2_font_6x10_tf);
     Serial.println("SHIP STATION: receive only");
     lora_init();
 }
 void loop() {
-    lora_update(State::DRY);
+    lora_update();
     static uint32_t lastFrame=0, lastLog=0;
     uint32_t now=millis();
     if(now-lastFrame<250) { delay(5); return; }
@@ -60,4 +60,3 @@ void loop() {
             label(peers[i].state),peers[i].alarm,(unsigned long)(now-peers[i].last_seen_ms));
     }
 }
-#endif
