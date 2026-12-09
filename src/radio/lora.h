@@ -3,7 +3,7 @@
 #include "protocol.h"
 
 #define MAX_PEERS        10
-#define PEER_TIMEOUT_MS  5000
+#define PEER_TIMEOUT_MS  10000
 
 struct PeerInfo {
     uint32_t id;
