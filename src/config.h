@@ -11,8 +11,8 @@
 
 #define PIN_VEXT 36
 
-// Время работы до ухода в сон (3 минуты)
-#define SLEEP_TIMEOUT_MS (3ULL * 60 * 1000)
+// Время работы до ухода в сон (10 минут)
+#define SLEEP_TIMEOUT_MS (10ULL * 60 * 1000)
 // Интервал пробуждения (1 минута)
 #define WAKE_INTERVAL_MIN 1
 
