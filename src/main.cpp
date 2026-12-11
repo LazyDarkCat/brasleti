@@ -106,7 +106,7 @@ void loop() {
     WaterData water = water_read();
     
     // ТЕСТОВАЯ ОБМАНКА ВОДЫ (раскомментируй, если тестируешь без воды)
-    water.is_salt = true;   
+    // water.is_salt = true;   
 
     State state = compute_state(water, movement, pulse, button_alarm(), force_cancel);
 

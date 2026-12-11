@@ -14,7 +14,6 @@ State compute_state(const WaterData& water, const MovementInfo& m, const PulseDa
         alarm_active = false;
         alarm_start_time = 0;
         drowning_since = 0;
-        // manual_alarm сбрасывается в button_clear_alarm() внутри main.cpp
     }
 
     // 2. Проверка таймаута (15 минут)
@@ -24,29 +23,25 @@ State compute_state(const WaterData& water, const MovementInfo& m, const PulseDa
     }
 
     // 3. Если тревога УЖЕ активна (залипла), мы её не выключаем, 
-    // даже если человек убрал палец (пульсометр потерял контакт)
+    // даже если человек убрал палец с пульсометра
     if (alarm_active) {
         return manual_alarm ? State::MANUAL_ALARM : State::WET_DANGER;
     }
 
     // 4. Если тревога НЕ активна, проверяем условия для её включения
     if (manual_alarm) {
-        // Включаем по кнопке
         alarm_active = true;
         alarm_start_time = millis();
         return State::MANUAL_ALARM;
     }
 
-    // Для АВТОМАТИЧЕСКОЙ тревоги нужно быть в соленой воде И браслет должен быть надет
-    // (Это проверяется только в момент включения! Когда тревога горит, палец уже не важен).
-    bool in_danger = water.is_salt && pulse.is_worn;
-    
-    if (!in_danger) {
+    // 5. Проверяем наличие соленой воды (ГЛАВНЫЙ ФАКТОР, пульс больше не блокирует)
+    if (!water.is_salt) {
         drowning_since = 0;
         return State::DRY; 
     }
 
-    // Логика обнаружения утопления
+    // 6. Мы в соленой воде. Проверяем на утопление по датчику движения.
     if (m.pattern == PATTERN_DROWNING) {
         if (!drowning_since) drowning_since = millis();
         if (millis() - drowning_since >= 3000) {
@@ -59,6 +54,7 @@ State compute_state(const WaterData& water, const MovementInfo& m, const PulseDa
         drowning_since = 0;
     }
 
+    // Если мы в воде, но еще не тонем — безопасное состояние
     return State::WET_SAFE;
 }
 
