@@ -4,6 +4,7 @@
 #include <freertos/task.h>
 
 #include "config.h"             // <--- Добавлен для SLEEP_TIMEOUT_MS
+#include "display/display.h"
 #include "sensors/mpu.h"
 #include "logic/mpu_buffer.h"
 #include "logic/mpu_filter.h"
@@ -17,6 +18,9 @@
 #include "radio/lora.h"
 #include "system/sleep_manager.h"
 
+static bool mpu_ok = false;
+static bool pulse_ok = false;
+static bool battery_sampled = false;
 static MovementInfo movement = {};
 static PulseData pulse = {};
 static BatteryInfo battery = {0.0f, 0, false};
@@ -62,9 +66,12 @@ void setup() {
     // --- Если мы тут, значит: либо COLD_BOOT, либо BUTTON, либо прошли проверку ---
     Serial.println("SYSTEM: Full wake up. Initializing all systems...");
     
-    if (!mpu_init()) Serial.println("MPU INIT FAILED");
+    display_init();
+    mpu_ok = mpu_init();
+    if (!mpu_ok) Serial.println("MPU INIT FAILED");
     if (!lora_init()) Serial.println("LORA FAILED"); 
-    if (!pulse_init()) Serial.println("PULSE INIT FAILED");
+    pulse_ok = pulse_init();
+    if (!pulse_ok) Serial.println("PULSE INIT FAILED");
     
     buffer_init();
     water_init();
@@ -136,6 +143,7 @@ void loop() {
     if (now - last_bat_ms >= 5000) {
         last_bat_ms = now;
         battery = battery_read();
+        battery_sampled = true;
     }
 
     // 4. ДЕЙСТВИЯ
@@ -175,6 +183,9 @@ void loop() {
             case PATTERN_DROWNING:      pat_str = "DROWN"; break;
         }
         
+        display_update(state, water_str, pat_str, pulse.is_worn, mpu_ok, pulse_ok,
+                       lora_status(), battery, battery_sampled);
+
         Serial.println("--------------------------------------------------");
         Serial.printf("STATE : %-11s | WATER: %-5s (%d) | WORN: %d\n", 
                       state_name(state), water_str, water.raw, pulse.is_worn);
